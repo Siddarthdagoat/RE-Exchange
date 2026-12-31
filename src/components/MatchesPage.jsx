@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, ArrowLeftRight, Compass, MessageSquare, Send, X, AlertCircle } from 'lucide-react';
+import { Sparkles, ArrowLeftRight, Compass, MessageSquare, Send, X, AlertCircle, RefreshCw } from 'lucide-react';
 import { calculateMatchScore } from '../utils/matching';
 
 export default function MatchesPage({ listings, currentUser, requests, onRequestExchange, setCurrentPage, onSelectListing }) {
