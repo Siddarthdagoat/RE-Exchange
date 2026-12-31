@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { Sparkles, Send, CheckCircle2, RefreshCw, Info, AlertTriangle } from 'lucide-react';
+import { Sparkles, Send, CheckCircle2, RefreshCw, Info } from 'lucide-react';
 import { CATEGORIES } from '../data/dummyData';
 
 export default function CreateListingPage({ onAddListing, setCurrentPage }) {
-  // Form states
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Books & Notes');
   const [offer, setOffer] = useState('');
@@ -11,140 +10,101 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
   const [exchangeType, setExchangeType] = useState('Exchange');
   const [condition, setCondition] = useState('Good');
   const [description, setDescription] = useState('');
-  
-  // AI Smart Listing Input
+  const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Smart Listing Assistant (local rule-based parser — no external LLM configured)
   const [aiText, setAiText] = useState('');
-  const [isAiAnalyzing, setIsAiAnalyzing] = useState(false);
-  const [aiSuccess, setAiSuccess] = useState(false);
+  const [parseSuccess, setParseSuccess] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [highlightFields, setHighlightFields] = useState(false);
 
-  // Simulated AI Field Extraction
-  const handleAiAnalyze = () => {
+  const handleSmartParse = () => {
     if (!aiText.trim()) return;
 
-    setIsAiAnalyzing(true);
-    setAiSuccess(false);
+    const text = aiText.toLowerCase().trim();
+    let extractedCategory = 'Books & Notes';
+    let extractedType = 'Exchange';
+    let extractedCondition = 'Good';
+    let extractedOffer = '';
+    let extractedLookingFor = '';
+    let extractedTitle = '';
 
-    // Simulate network/API delay for 1.5 seconds to look authentic
-    setTimeout(() => {
-      const text = aiText.toLowerCase().trim();
-      let extractedCategory = 'Books & Notes';
-      let extractedType = 'Exchange';
-      let extractedCondition = 'Good';
-      let extractedOffer = '';
-      let extractedLookingFor = '';
-      let extractedTitle = '';
+    if (text.includes('arduino') || text.includes('calculator') || text.includes('kit') || text.includes('charger') || text.includes('electronic') || text.includes('sensor') || text.includes('wire') || text.includes('hardware') || text.includes('esp32')) {
+      extractedCategory = 'Electronics';
+    } else if (text.includes('book') || text.includes('math') || text.includes('notes') || text.includes('textbook') || text.includes('paper') || text.includes('manual')) {
+      extractedCategory = 'Books & Notes';
+    } else if (text.includes('help') || text.includes('tutor') || text.includes('teach') || text.includes('learn') || text.includes('skill') || text.includes('design') || text.includes('figma') || text.includes('resume') || text.includes('interview')) {
+      extractedCategory = 'Skills & Services';
+    } else if (text.includes('pass') || text.includes('ticket') || text.includes('event') || text.includes('hackathon') || text.includes('spot') || text.includes('opportunity')) {
+      extractedCategory = 'Opportunities';
+    } else if (text.includes('free') || text.includes('giveaway') || text.includes('donate') || text.includes('gift')) {
+      extractedCategory = 'Giveaways';
+      extractedType = 'Give Away';
+    }
 
-      // Parse Category
-      if (text.includes('book') || text.includes('math') || text.includes('notes') || text.includes('textbook') || text.includes('paper') || text.includes('manual')) {
-        extractedCategory = 'Books & Notes';
-      } else if (text.includes('arduino') || text.includes('calculator') || text.includes('kit') || text.includes('charger') || text.includes('electronic') || text.includes('sensor') || text.includes('wire') || text.includes('hardware')) {
-        extractedCategory = 'Electronics';
-      } else if (text.includes('help') || text.includes('tutor') || text.includes('teach') || text.includes('learn') || text.includes('skill') || text.includes('design') || text.includes('figma') || text.includes('resume') || text.includes('interview')) {
-        extractedCategory = 'Skills & Services';
-      } else if (text.includes('pass') || text.includes('ticket') || text.includes('event') || text.includes('hackathon') || text.includes('spot') || text.includes('opportunity')) {
-        extractedCategory = 'Opportunities';
-      } else if (text.includes('free') || text.includes('giveaway') || text.includes('donate') || text.includes('gift')) {
-        extractedCategory = 'Giveaways';
-        extractedType = 'Give Away';
-      }
+    if (text.includes('like new') || text.includes('brand new') || text.includes('new condition')) {
+      extractedCondition = 'Like New';
+    } else if (text.includes('excellent') || text.includes('flawless') || text.includes('perfect')) {
+      extractedCondition = 'Excellent';
+    } else if (text.includes('good') || text.includes('fine')) {
+      extractedCondition = 'Good';
+    } else if (text.includes('fair') || text.includes('worn') || text.includes('used') || text.includes('old')) {
+      extractedCondition = 'Fair';
+    } else if (extractedCategory === 'Skills & Services') {
+      extractedCondition = 'N/A';
+    }
 
-      // Parse Condition
-      if (text.includes('like new') || text.includes('brand new') || text.includes('new condition')) {
-        extractedCondition = 'Like New';
-      } else if (text.includes('excellent') || text.includes('flawless') || text.includes('perfect')) {
-        extractedCondition = 'Excellent';
-      } else if (text.includes('good') || text.includes('fine')) {
-        extractedCondition = 'Good';
-      } else if (text.includes('fair') || text.includes('worn') || text.includes('used') || text.includes('old')) {
-        extractedCondition = 'Fair';
-      } else if (extractedCategory === 'Skills & Services') {
-        extractedCondition = 'N/A';
-      }
+    if (text.includes('free') || text.includes('giveaway') || text.includes('donate') || text.includes('give away') || text.includes('gift')) {
+      extractedType = 'Give Away';
+      extractedLookingFor = 'Nothing (Free)';
+    } else if (text.includes('teach') || text.includes('tutor') || text.includes('learn') || text.includes('skill') || text.includes('help me learn')) {
+      extractedType = 'Skill Swap';
+    }
 
-      // Parse Exchange Type
-      if (text.includes('free') || text.includes('giveaway') || text.includes('donate') || text.includes('give away') || text.includes('gift')) {
-        extractedType = 'Give Away';
-        extractedLookingFor = 'Nothing (Free)';
-      } else if (text.includes('teach') || text.includes('tutor') || text.includes('learn') || text.includes('skill') || text.includes('help me learn')) {
-        extractedType = 'Skill Swap';
-      } else {
-        extractedType = 'Exchange';
-      }
+    const haveMatch = aiText.match(/(?:i\s+have|offering|offer)\s+(?:an|a|some)?\s*([^,.]+?)(?:\s+in\s+(?:good|excellent|like|fair)\s+condition|\s+and|\s+with|\s+but|\s+that|\s+i\s+don't|looking\s+for|\s+for\s+exchange|$)/i);
+    if (haveMatch && haveMatch[1]) {
+      extractedOffer = haveMatch[1].trim();
+      extractedTitle = extractedOffer;
+    }
 
-      // Specific handling for the test input:
-      // "I have an Arduino Uno kit in good condition with sensors and jumper wires. I don't use it anymore and I'm looking for someone who can help me learn Python or exchange it for good Python programming notes."
-      if (text.includes('arduino') && text.includes('python')) {
-        extractedTitle = 'Arduino Uno Kit with Sensors';
-        extractedOffer = 'Arduino Uno kit with sensors and jumper wires';
-        extractedLookingFor = 'Python learning help or Python notes';
-        extractedCategory = 'Electronics';
-        extractedCondition = 'Good';
-        extractedType = 'Exchange';
-      } 
-      // Specific handling for math textbook & python notes
-      else if (text.includes('mathematics textbook') && text.includes('python notes')) {
-        extractedTitle = 'Engineering Mathematics Textbook';
-        extractedOffer = 'Engineering Mathematics textbook';
-        extractedLookingFor = 'Python programming notes';
-        extractedCategory = 'Books & Notes';
-        extractedCondition = 'Like New';
-        extractedType = 'Exchange';
-      }
-      else {
-        // Parsing Substrings: "I have X" and "looking for Y"
-        const haveMatch = aiText.match(/(?:i\s+have|offering|offer)\s+(?:an|a|some)?\s*([^,.]+?)(?:\s+in\s+(?:good|excellent|like|fair)\s+condition|\s+and|\s+with|\s+but|\s+that|\s+i\s+don't|looking\s+for|\s+for\s+exchange|$)/i);
-        if (haveMatch && haveMatch[1]) {
-          extractedOffer = haveMatch[1].trim();
-          extractedTitle = extractedOffer;
-        }
+    const lookMatch = aiText.match(/(?:looking\s+for|look\s+for|in\s+exchange\s+for|need\s+a|want\s+a|interested\s+in|help\s+me\s+learn)\s+([^,.]+)/i);
+    if (lookMatch && lookMatch[1]) {
+      extractedLookingFor = lookMatch[1].trim();
+    }
 
-        const lookMatch = aiText.match(/(?:looking\s+for|look\s+for|in\s+exchange\s+for|need\s+a|want\s+a|interested\s+in|help\s+me\s+learn)\s+([^,.]+)/i);
-        if (lookMatch && lookMatch[1]) {
-          extractedLookingFor = lookMatch[1].trim();
-        }
+    if (!extractedOffer) {
+      extractedOffer = 'Campus resource';
+      extractedTitle = 'Campus Resource';
+    }
+    if (!extractedLookingFor && extractedType !== 'Give Away') {
+      extractedLookingFor = 'Study resource or skill swap';
+    }
 
-        // Fallbacks
-        if (!extractedOffer) {
-          extractedOffer = 'Campus study resource';
-          extractedTitle = 'Campus Resource';
-        }
-        if (!extractedLookingFor && extractedType !== 'Give Away') {
-          extractedLookingFor = 'Help or study resource';
-        }
-      }
+    const capitalize = (str) => (str ? str.charAt(0).toUpperCase() + str.slice(1) : '');
 
-      // Title casing formatting
-      const capitalize = (str) => str ? str.charAt(0).toUpperCase() + str.slice(1) : '';
-      
-      setTitle(capitalize(extractedTitle || extractedOffer));
-      setOffer(capitalize(extractedOffer));
-      setLookingFor(extractedType === 'Give Away' ? 'Nothing (Free)' : capitalize(extractedLookingFor));
-      setCategory(extractedCategory);
-      setExchangeType(extractedType);
-      setCondition(extractedCondition);
-      setDescription(aiText);
+    setTitle(capitalize(extractedTitle || extractedOffer));
+    setOffer(capitalize(extractedOffer));
+    setLookingFor(extractedType === 'Give Away' ? 'Nothing (Free)' : capitalize(extractedLookingFor));
+    setCategory(extractedCategory);
+    setExchangeType(extractedType);
+    setCondition(extractedCondition);
+    setDescription(aiText.trim());
 
-      setIsAiAnalyzing(false);
-      setAiSuccess(true);
-      setHighlightFields(true);
-
-      // Flash animation lasts 1.5 seconds
-      setTimeout(() => {
-        setHighlightFields(false);
-      }, 1500);
-    }, 1500);
+    setParseSuccess(true);
+    setHighlightFields(true);
+    setTimeout(() => setHighlightFields(false), 1200);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title || !offer || !description || (!lookingFor && exchangeType !== 'Give Away')) {
-      alert("Please fill in all required fields!");
+    setFormError('');
+
+    if (!title.trim() || !offer.trim() || !description.trim() || (!lookingFor.trim() && exchangeType !== 'Give Away')) {
+      setFormError('Please fill in all required fields.');
       return;
     }
 
-    // Set styling gradients based on category
     let gradientFrom = 'from-indigo-650';
     let gradientTo = 'to-blue-500';
     if (category === 'Electronics') {
@@ -162,29 +122,31 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
     }
 
     const newListing = {
-      title,
+      title: title.trim(),
       category,
-      offer,
-      lookingFor: exchangeType === 'Give Away' ? 'Nothing (Free)' : lookingFor,
+      offer: offer.trim(),
+      lookingFor: exchangeType === 'Give Away' ? 'Nothing (Free)' : lookingFor.trim(),
       exchangeType,
       condition: category === 'Skills & Services' ? 'N/A' : condition,
-      description,
+      description: description.trim(),
       gradientFrom,
       gradientTo
     };
 
-    onAddListing(newListing);
-    setFormSubmitted(true);
-    
-    // Auto redirect to Explore page after 2 seconds
-    setTimeout(() => {
-      setCurrentPage('explore');
-    }, 1800);
+    setIsSubmitting(true);
+    const ok = await onAddListing(newListing);
+    setIsSubmitting(false);
+
+    if (ok !== false) {
+      setFormSubmitted(true);
+      setTimeout(() => {
+        setCurrentPage('explore');
+      }, 1400);
+    }
   };
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
-      {/* Title */}
       <div className="mb-8">
         <h1 className="text-3xl font-display font-bold text-charcoal">Create a Listing</h1>
         <p className="text-muted-gray text-sm mt-1">
@@ -193,85 +155,76 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
       </div>
 
       {formSubmitted ? (
-        /* Success Screen */
         <div className="glass-panel p-16 rounded-3xl text-center border border-warm-border shadow-premium animate-fade-in">
           <div className="w-16 h-16 bg-forest-green/10 rounded-full flex items-center justify-center mx-auto mb-6 text-forest-green border border-forest-green/20">
-            <CheckCircle2 className="w-10 h-10 animate-bounce" />
+            <CheckCircle2 className="w-10 h-10" />
           </div>
           <h2 className="text-2xl font-display font-bold text-charcoal mb-2">Listing Published!</h2>
           <p className="text-muted-gray max-w-sm mx-auto text-sm leading-relaxed mb-4">
-            Your listing has been posted successfully to the campus. Other students can now see it and suggest matches.
+            Your listing has been saved to your campus marketplace. Other students can now discover it and send proposals.
           </p>
           <div className="text-xs text-terracotta font-semibold font-mono flex items-center justify-center gap-2">
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            Redirecting you to Explore page...
+            Redirecting you to Explore...
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* AI Helper Sidebar */}
+          {/* Smart Listing Assistant */}
           <div className="lg:col-span-5 flex flex-col gap-6">
             <div className="glass-panel p-6 rounded-2xl border border-warm-border relative overflow-hidden shadow-premium">
-              {/* Background glowing gradient */}
-              <div className="absolute top-0 right-0 w-24 h-24 bg-terracotta/5 rounded-full blur-xl pointer-events-none" />
-              
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex items-center gap-2 mb-3">
                 <div className="p-1.5 bg-terracotta/10 rounded-lg text-terracotta">
                   <Sparkles className="w-5 h-5 text-terracotta" />
                 </div>
-                <h3 className="font-display font-bold text-charcoal flex items-center gap-1.5">
-                  AI Smart Listing
-                </h3>
+                <div>
+                  <h3 className="font-display font-bold text-charcoal leading-tight">
+                    Smart Listing Assistant
+                  </h3>
+                  <span className="text-[10px] text-muted-gray font-semibold">
+                    Instant local keyword parser (no external AI key required)
+                  </span>
+                </div>
               </div>
-              
+
               <p className="text-muted-gray text-xs sm:text-sm leading-relaxed mb-4">
-                Type what you offer and need in plain English, and our AI will automatically parse the tags and structure for you.
+                Describe what you offer and need in plain English to auto-fill the form fields below, then edit anything before publishing.
               </p>
 
               <textarea
                 value={aiText}
                 onChange={(e) => setAiText(e.target.value)}
-                placeholder="Example: I have an Engineering Mathematics textbook in like new condition and I'm looking for Python notes or someone to teach me Python."
+                placeholder="Example: I have an Engineering Mathematics textbook in like new condition and I'm looking for Python notes."
                 className="w-full h-32 p-3 bg-warm-surface border border-warm-border rounded-xl text-xs sm:text-sm text-charcoal placeholder-muted-gray focus:outline-none focus:border-terracotta focus:ring-1 focus:ring-terracotta/50 transition-all resize-none mb-4"
               />
 
               <button
                 type="button"
-                onClick={handleAiAnalyze}
-                disabled={isAiAnalyzing || !aiText.trim()}
-                className="w-full py-3 px-4 bg-terracotta hover:bg-terracotta/90 disabled:bg-terracotta/40 disabled:text-slate-400 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                onClick={handleSmartParse}
+                disabled={!aiText.trim()}
+                className="w-full py-3 px-4 bg-terracotta hover:bg-terracotta/90 disabled:bg-terracotta/40 disabled:text-white/70 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
-                {isAiAnalyzing ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    Analyzing your listing...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-white/80 animate-pulse" />
-                    Analyze with AI
-                  </>
-                )}
+                <Sparkles className="w-4 h-4" />
+                Auto-Fill Form
               </button>
 
-              {aiSuccess && (
-                <div className="mt-4 p-3 bg-forest-green/10 border border-forest-green/20 rounded-xl text-forest-green text-xs flex items-center gap-2 animate-fade-in shadow-inner shadow-forest-green/5">
-                  <CheckCircle2 className="w-4 h-4 text-forest-green" />
-                  <span>AI analysis complete — review your listing before publishing.</span>
+              {parseSuccess && (
+                <div className="mt-4 p-3 bg-forest-green/10 border border-forest-green/20 rounded-xl text-forest-green text-xs flex items-center gap-2 animate-fade-in">
+                  <CheckCircle2 className="w-4 h-4 text-forest-green shrink-0" />
+                  <span>Fields populated — review and adjust details before publishing.</span>
                 </div>
               )}
             </div>
 
-            {/* Smart Tips Info */}
             <div className="glass-panel p-6 rounded-2xl border border-warm-border text-muted-gray text-xs sm:text-sm flex flex-col gap-3 shadow-premium">
               <div className="flex items-center gap-2 text-charcoal font-bold">
                 <Info className="w-4 h-4 text-terracotta" />
                 Tips for Great Exchanges
               </div>
               <ul className="list-disc pl-5 space-y-2 text-xs leading-relaxed text-muted-gray">
-                <li>Be specific about what textbooks or electronics model you have.</li>
-                <li>Clearly specify what skills/topics you want to swap.</li>
-                <li>Free listings under 'Giveaways' do not require you to input what you want.</li>
+                <li>Be specific about textbook editions or electronics models.</li>
+                <li>Clearly list what skills or study materials you want in return.</li>
+                <li>Free listings under Giveaways do not require an item in return.</li>
               </ul>
             </div>
           </div>
@@ -282,7 +235,12 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
               Listing Details
             </h3>
 
-            {/* Title Field */}
+            {formError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-700 rounded-xl text-xs font-semibold">
+                {formError}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                 Listing Title <span className="text-rose-500">*</span>
@@ -294,15 +252,14 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal placeholder-muted-gray focus:outline-none text-sm transition-all duration-200 ${
-                  highlightFields 
-                    ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                  highlightFields
+                    ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                     : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                 }`}
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Category Field */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                   Category <span className="text-rose-500">*</span>
@@ -311,8 +268,8 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal focus:outline-none text-sm transition-all duration-200 ${
-                    highlightFields 
-                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                    highlightFields
+                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                       : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                   }`}
                 >
@@ -324,7 +281,6 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                 </select>
               </div>
 
-              {/* Exchange Type Field */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                   Exchange Type <span className="text-rose-500">*</span>
@@ -336,8 +292,8 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                     if (e.target.value === 'Give Away') setLookingFor('Nothing (Free)');
                   }}
                   className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal focus:outline-none text-sm transition-all duration-200 ${
-                    highlightFields 
-                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                    highlightFields
+                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                       : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                   }`}
                 >
@@ -349,7 +305,6 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* What are you offering */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                   What are you offering? <span className="text-rose-500">*</span>
@@ -361,14 +316,13 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                   value={offer}
                   onChange={(e) => setOffer(e.target.value)}
                   className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal placeholder-muted-gray focus:outline-none text-sm transition-all duration-200 ${
-                    highlightFields 
-                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                    highlightFields
+                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                       : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                   }`}
                 />
               </div>
 
-              {/* What are you looking for */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                   What are you looking for? {exchangeType !== 'Give Away' && <span className="text-rose-500">*</span>}
@@ -381,15 +335,14 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                   value={exchangeType === 'Give Away' ? 'Nothing (Free)' : lookingFor}
                   onChange={(e) => setLookingFor(e.target.value)}
                   className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal placeholder-muted-gray focus:outline-none text-sm transition-all duration-200 ${
-                    highlightFields 
-                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                    highlightFields
+                      ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                       : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                   } disabled:bg-warm-beige/40 disabled:text-muted-gray disabled:border-warm-border`}
                 />
               </div>
             </div>
 
-            {/* Condition Field (Skip for services) */}
             {category !== 'Skills & Services' && (
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
@@ -404,8 +357,8 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all duration-200 ${
                         condition === cond
                           ? 'bg-terracotta text-white border-terracotta shadow-sm shadow-terracotta/20'
-                          : highlightFields 
-                            ? 'border-terracotta bg-terracotta/10 text-terracotta' 
+                          : highlightFields
+                            ? 'border-terracotta bg-terracotta/10 text-terracotta'
                             : 'bg-warm-surface border-warm-border text-muted-gray hover:text-charcoal hover:bg-warm-beige/30'
                       }`}
                     >
@@ -416,7 +369,6 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
               </div>
             )}
 
-            {/* Description Field */}
             <div className="flex flex-col gap-2">
               <label className="text-xs font-bold text-charcoal uppercase tracking-wider">
                 Full Description <span className="text-rose-500">*</span>
@@ -424,24 +376,24 @@ export default function CreateListingPage({ onAddListing, setCurrentPage }) {
               <textarea
                 required
                 rows={4}
-                placeholder="Describe your item, include edition numbers, specific condition details, or what specific topics you want to study."
+                placeholder="Describe your item, include edition numbers, condition details, or topics you want to swap."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className={`px-4 py-2.5 bg-warm-surface border rounded-xl text-charcoal placeholder-muted-gray focus:outline-none text-sm resize-y transition-all duration-200 ${
-                  highlightFields 
-                    ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta scale-[1.005]' 
+                  highlightFields
+                    ? 'border-terracotta bg-terracotta/10 ring-1 ring-terracotta'
                     : 'border-warm-border/85 focus:border-terracotta focus:ring-1 focus:ring-terracotta'
                 }`}
               />
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
-              className="mt-2 py-3 px-4 bg-terracotta hover:bg-terracotta/90 text-white rounded-xl text-sm font-semibold transition-all hover:shadow-lg hover:shadow-terracotta/20 hover:scale-[1.01] flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isSubmitting}
+              className="mt-2 py-3 px-4 bg-terracotta hover:bg-terracotta/90 disabled:opacity-60 text-white rounded-xl text-sm font-semibold transition-all hover:shadow-lg hover:shadow-terracotta/20 hover:scale-[1.01] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Send className="w-4 h-4" />
-              Publish Listing
+              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              {isSubmitting ? 'Publishing...' : 'Publish Listing'}
             </button>
           </form>
         </div>

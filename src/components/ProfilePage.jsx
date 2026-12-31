@@ -26,39 +26,38 @@ export default function ProfilePage({ currentUser, onUpdateUser, listings, onDel
   const activeCount = userRequests.filter(r => r.status === 'Accepted').length;
   const completedCount = userRequests.filter(r => r.status === 'Completed').length;
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     setSaveStatus('saving');
-    
-    setTimeout(() => {
-      const updatedUser = {
-        ...currentUser,
-        name,
-        offers,
-        lookingFor
-      };
-      
-      // Update parent state and localStorage
-      onUpdateUser(updatedUser);
+
+    const updatedUser = {
+      ...currentUser,
+      name: name.trim(),
+      offers: offers.trim(),
+      lookingFor: lookingFor.trim()
+    };
+
+    const ok = await onUpdateUser(updatedUser);
+    if (ok !== false) {
       setSaveStatus('success');
       setIsEditing(false);
       if (showToast) {
         showToast('Profile saved successfully!', 'success');
       }
-      
-      setTimeout(() => setSaveStatus('idle'), 2000);
-    }, 800); // ~800ms simulation
+      setTimeout(() => setSaveStatus('idle'), 1500);
+    } else {
+      setSaveStatus('idle');
+    }
   };
 
   const handleDeleteListing = (listingId, e) => {
     e.stopPropagation(); // prevent card click details redirection
     if (window.confirm('Are you sure you want to delete this listing?')) {
-      // Check if user owns it
       const target = listings.find(l => l.id === listingId);
       if (target && target.ownerId === currentUser?.id) {
         onDeleteListing(listingId);
-      } else {
-        alert("You are not authorized to delete this listing.");
+      } else if (showToast) {
+        showToast('You are not authorized to delete this listing.', 'error');
       }
     }
   };

@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Sparkles, 
-  Compass, 
   ShieldCheck, 
   Zap, 
   BookOpen, 
   Laptop, 
-  FileText, 
   GraduationCap, 
   Gift, 
   ArrowRight, 
@@ -15,15 +13,10 @@ import {
   Star,
   MapPin,
   ChevronDown,
-  Users,
-  CheckCircle2,
-  TrendingUp,
-  Clock,
-  Layers
+  CheckCircle2
 } from 'lucide-react';
-import { DEMO_USERS } from '../data/dummyData';
 
-export default function LandingPage({ setCurrentPage, setSelectedCategory, currentUser, onLogin }) {
+export default function LandingPage({ setCurrentPage, setSelectedCategory, currentUser }) {
   // Interactive Simulation state for the Hero showcase
   const [activeSimulationIndex, setActiveSimulationIndex] = useState(0);
   
@@ -226,31 +219,9 @@ export default function LandingPage({ setCurrentPage, setSelectedCategory, curre
                 className="w-full sm:w-auto px-7 py-3.5 bg-warm-surface hover:bg-warm-beige/50 text-charcoal font-semibold rounded-xl border border-warm-border transition-all hover:scale-[1.02] flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 <Sparkles className="w-4 h-4 text-warm-amber" />
-                Live AI Matcher
+                Smart Matcher
               </button>
             </div>
-
-            {/* Quick Demo Login Shortcut */}
-            {!currentUser && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-muted-gray font-sans">
-                <span className="font-semibold text-charcoal">Quick Test Login:</span>
-                {DEMO_USERS.map((demo) => (
-                  <button
-                    key={demo.id}
-                    onClick={() => {
-                      if (onLogin) {
-                        localStorage.setItem('rexchange_current_session', JSON.stringify(demo));
-                        onLogin(demo);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-warm-border rounded-lg text-xs font-medium text-charcoal hover:border-terracotta hover:text-terracotta transition-all shadow-2xs cursor-pointer"
-                  >
-                    <img src={demo.avatar} alt={demo.name} className="w-3.5 h-3.5 rounded-full object-cover" />
-                    <span>{demo.name.split(' ')[0]} ({demo.department.split(' ')[0]})</span>
-                  </button>
-                ))}
-              </div>
-            )}
 
             {/* Social Trust Indicators */}
             <div className="pt-4 border-t border-warm-border/60 flex flex-wrap items-center gap-6 text-xs text-muted-gray">
@@ -277,7 +248,7 @@ export default function LandingPage({ setCurrentPage, setSelectedCategory, curre
             <div className="w-full max-w-[420px] mb-3 flex items-center justify-between px-1">
               <span className="text-xs font-display font-bold uppercase tracking-wider text-muted-gray flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-terracotta" />
-                Live AI Match Simulation
+                Example Match Preview
               </span>
               <div className="flex items-center gap-1">
                 {simulations.map((_, idx) => (

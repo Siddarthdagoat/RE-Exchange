@@ -66,38 +66,37 @@ export default function ListingDetailsPage({
     setCustomMessage('');
   };
 
-  const handleSendMatchProposalRequest = () => {
+  const handleSendMatchProposalRequest = async () => {
     if (proposalSentStatus !== 'idle') return;
 
     setProposalSentStatus('sending');
 
-    // Simulate network delay for 1.2s
-    setTimeout(() => {
-      setProposalSentStatus('success');
+    const ok = await onRequestExchange({
+      senderId: currentUser?.id,
+      senderName: currentUser?.name || 'Student',
+      senderAvatar: currentUser?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(currentUser?.name || 'Student')}&backgroundColor=D97757`,
+      receiverId: listing.ownerId,
+      receiverName: listing.studentName,
+      receiverAvatar: listing.studentAvatar,
+      listingId: listing.id,
+      userListingId: selectedMatchForProposal.id,
+      fromUser: listing.studentName,
+      fromUserAvatar: listing.studentAvatar,
+      listingTitle: listing.title,
+      listingOffer: listing.offer,
+      userOffer: selectedMatchForProposal.offer,
+      matchPercentage: selectedMatchForProposal.match.score,
+      matchReason: selectedMatchForProposal.match.reason,
+      status: 'Pending',
+      message: customMessage.trim(),
+      createdAt: new Date().toISOString()
+    });
 
-      // Submit proposal request
-      onRequestExchange({
-        id: 'r_match_' + Date.now(),
-        senderId: currentUser?.id,
-        senderName: currentUser?.name || 'Student',
-        senderAvatar: currentUser?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser?.name || 'Student'}&backgroundColor=D97757`,
-        receiverId: listing.ownerId,
-        receiverName: listing.studentName,
-        receiverAvatar: listing.studentAvatar,
-        listingId: listing.id,
-        userListingId: selectedMatchForProposal.id,
-        fromUser: listing.studentName,
-        fromUserAvatar: listing.studentAvatar,
-        listingTitle: listing.title,
-        listingOffer: listing.offer,
-        userOffer: selectedMatchForProposal.offer,
-        matchPercentage: selectedMatchForProposal.match.score,
-        matchReason: selectedMatchForProposal.match.reason,
-        status: 'Pending',
-        message: customMessage.trim(),
-        createdAt: new Date().toISOString()
-      });
-    }, 1200);
+    if (ok !== false) {
+      setProposalSentStatus('success');
+    } else {
+      setProposalSentStatus('idle');
+    }
   };
 
   if (!listing) return null;

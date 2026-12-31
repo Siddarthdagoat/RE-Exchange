@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import ExplorePage from './components/ExplorePage';
@@ -10,327 +10,376 @@ import ProfilePage from './components/ProfilePage';
 import MatchesPage from './components/MatchesPage';
 import Footer from './components/Footer';
 
-import { 
-  INITIAL_LISTINGS, 
-  INITIAL_REQUESTS
-} from './data/dummyData';
+import { INITIAL_LISTINGS, INITIAL_REQUESTS } from './data/dummyData';
 import { supabase, isSupabaseConfigured } from './services/supabase';
 
+const mapCloudListing = (item) => ({
+  id: item.id,
+  ownerId: item.user_id,
+  studentName: item.user_name,
+  studentAvatar: item.user_avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(item.user_name || 'Student')}&backgroundColor=D97757`,
+  title: item.title,
+  category: item.category,
+  offer: item.offer || item.title,
+  lookingFor: item.looking_for || (item.exchange_type === 'Give Away' ? 'Nothing (Free)' : ''),
+  exchangeType: item.exchange_type || 'Exchange',
+  type: item.type || 'item',
+  description: item.description || '',
+  condition: item.condition || 'Good',
+  tags: item.tags || [],
+  image: item.image_url || null,
+  location: item.location || '',
+  department: item.department || '',
+  createdAt: item.created_at
+});
+
+const mapCloudRequest = (req) => ({
+  id: req.id,
+  listingId: req.listing_id,
+  userListingId: req.user_listing_id,
+  senderId: req.sender_id,
+  receiverId: req.receiver_id,
+  senderName: req.sender_name,
+  senderAvatar: req.sender_avatar,
+  receiverName: req.receiver_name,
+  receiverAvatar: req.receiver_avatar,
+  listingTitle: req.listing_title,
+  listingOffer: req.listing_offer || '',
+  userOffer: req.offered_item || '',
+  offeredItem: req.offered_item || '',
+  message: req.message || '',
+  meetupLocation: req.meetup_location || '',
+  matchPercentage: req.match_percentage ?? 0,
+  matchReason: req.match_reason || '',
+  status: req.status || 'Pending',
+  createdAt: req.created_at,
+  updatedAt: req.updated_at
+});
+
+const getPageFromPath = (path) => {
+  const cleanPath = path.split('?')[0].split('#')[0];
+  const p = cleanPath.replace(/^\/+|\/+$/g, '');
+  if (p === 'explore') return 'explore';
+  if (p === 'matches') return 'matches';
+  if (p === 'create') return 'create';
+  if (p === 'exchanges' || p === 'my-exchanges') return 'exchanges';
+  if (p === 'profile') return 'profile';
+  if (p === 'login') return 'login';
+  if (p === 'details') return 'details';
+  return 'landing';
+};
+
+const getPathFromPage = (page) => {
+  if (page === 'landing') return '/';
+  if (page === 'exchanges') return '/my-exchanges';
+  return '/' + page;
+};
+
+const PROTECTED_PAGES = ['explore', 'matches', 'create', 'exchanges', 'profile', 'details'];
+
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('rexchange_current_session');
-    return saved ? JSON.parse(saved) : null;
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [listings, setListings] = useState(INITIAL_LISTINGS);
+  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const [selectedListingId, setSelectedListingId] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+
+  const [currentPage, setCurrentPage] = useState(() => {
+    const initialPage = getPageFromPath(window.location.pathname);
+    return PROTECTED_PAGES.includes(initialPage) ? 'login' : initialPage;
   });
 
-  // Toast Notifications System state
-  const [toast, setToast] = useState(null);
-
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
-  };
+  }, []);
 
   useEffect(() => {
-    if (toast) {
-      const timer = setTimeout(() => setToast(null), 3000);
-      return () => clearTimeout(timer);
-    }
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
   }, [toast]);
 
-  // Supabase Auth listener to keep session in sync across tabs and page refreshes
+  // Clean up legacy prototype keys so stale local data never leaks into production
+  useEffect(() => {
+    ['rexchange_user', 'rexchange_users', 'rexchange_current_session', 'profile', 'currentUser', 'matches'].forEach((k) => {
+      if (localStorage.getItem(k)) {
+        localStorage.removeItem(k);
+      }
+    });
+  }, []);
+
+  const navigate = useCallback((pageId) => {
+    const targetPage = PROTECTED_PAGES.includes(pageId) && !currentUser ? 'login' : pageId;
+    setCurrentPage(targetPage);
+    const path = getPathFromPage(targetPage);
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path);
+    }
+  }, [currentUser]);
+
+  const loadCloudListings = useCallback(async () => {
+    if (!isSupabaseConfigured() || !supabase) return;
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.warn('Cloud listings fetch error:', error.message);
+        return;
+      }
+      if (Array.isArray(data)) {
+        setListings(data.map(mapCloudListing));
+      }
+    } catch (err) {
+      console.warn('Cloud listings fetch error:', err.message);
+    }
+  }, []);
+
+  const loadCloudRequests = useCallback(async (userId) => {
+    if (!isSupabaseConfigured() || !supabase || !userId) {
+      setRequests([]);
+      return;
+    }
+    try {
+      const { data, error } = await supabase
+        .from('exchange_requests')
+        .select('*')
+        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.warn('Cloud exchange requests fetch error:', error.message);
+        return;
+      }
+      if (Array.isArray(data)) {
+        setRequests(data.map(mapCloudRequest));
+      }
+    } catch (err) {
+      console.warn('Cloud exchange requests fetch error:', err.message);
+    }
+  }, []);
+
+  // Supabase Auth session synchronization (supports refresh persistence, logout, and password recovery)
   useEffect(() => {
     if (!isSupabaseConfigured() || !supabase) return;
 
-    // Check existing active Supabase session on startup
-    const syncCurrentSession = async () => {
+    const syncSession = async (session) => {
+      if (!session?.user) {
+        setCurrentUser(null);
+        setRequests([]);
+        return;
+      }
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .single();
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', session.user.id)
+          .maybeSingle();
 
-          const syncedUser = {
-            id: session.user.id,
-            email: session.user.email,
-            name: profile?.full_name || session.user.user_metadata?.full_name || session.user.email.split('@')[0],
-            avatar: profile?.avatar_url || session.user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${session.user.id}&backgroundColor=D97757`,
-            offers: profile?.offers || session.user.user_metadata?.offers || '',
-            lookingFor: profile?.looking_for || session.user.user_metadata?.looking_for || '',
-            department: profile?.department || 'Computer Science',
-            year: profile?.year || '3rd Year'
-          };
-          setCurrentUser(syncedUser);
-          localStorage.setItem('rexchange_current_session', JSON.stringify(syncedUser));
-        }
+        const syncedUser = {
+          id: session.user.id,
+          email: session.user.email,
+          name: profile?.full_name || session.user.user_metadata?.full_name || session.user.email.split('@')[0],
+          avatar: profile?.avatar_url || session.user.user_metadata?.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(session.user.id)}&backgroundColor=D97757`,
+          offers: profile?.offers || session.user.user_metadata?.offers || '',
+          lookingFor: profile?.looking_for || session.user.user_metadata?.looking_for || '',
+          department: profile?.department || '',
+          year: profile?.year || ''
+        };
+
+        setCurrentUser(syncedUser);
+        await loadCloudRequests(syncedUser.id);
       } catch (err) {
-        console.warn('Supabase session sync notice:', err);
+        console.warn('Session sync error:', err.message);
       }
     };
 
-    syncCurrentSession();
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      syncSession(session);
+      loadCloudListings();
+    }).catch((err) => {
+      console.warn('Supabase getSession error:', err.message);
+    });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveryMode(true);
+        setCurrentPage('login');
+        if (window.location.pathname !== '/login') {
+          window.history.pushState(null, '', '/login');
+        }
+        return;
+      }
       if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
-        localStorage.removeItem('rexchange_current_session');
-      } else if (event === 'SIGNED_IN' && session?.user) {
-        syncCurrentSession();
+        setRequests([]);
+        setSelectedListingId(null);
+        return;
+      }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        syncSession(session);
       }
     });
 
     return () => {
       subscription?.unsubscribe();
     };
-  }, []);
-
-  // Clean up legacy, unisolated data keys and sanitize persisted passwords
-  useEffect(() => {
-    const legacyKeys = ['rexchange_user', 'profile', 'currentUser', 'matches'];
-    legacyKeys.forEach(k => {
-      if (localStorage.getItem(k)) {
-        localStorage.removeItem(k);
-      }
-    });
-
-    // Sanitize any passwords in registered users list and normalize emails
-    try {
-      const usersList = JSON.parse(localStorage.getItem('rexchange_users') || '[]');
-      let updated = false;
-      const sanitizedUsers = usersList.map(u => {
-        let needsFix = false;
-        let cleanEmail = u.email || '';
-        if (u.email && (u.email !== u.email.trim().toLowerCase())) {
-          cleanEmail = u.email.trim().toLowerCase();
-          needsFix = true;
-        }
-        if (u.password || needsFix) {
-          updated = true;
-          const { password: _, ...rest } = u;
-          return { ...rest, email: cleanEmail };
-        }
-        return u;
-      });
-      if (updated) {
-        localStorage.setItem('rexchange_users', JSON.stringify(sanitizedUsers));
-      }
-    } catch (e) {
-      console.error("Failed to sanitize users registry", e);
-    }
-
-    // Sanitize password in current session
-    try {
-      const currentSession = JSON.parse(localStorage.getItem('rexchange_current_session') || 'null');
-      if (currentSession && currentSession.password) {
-        const { password: _, ...rest } = currentSession;
-        localStorage.setItem('rexchange_current_session', JSON.stringify(rest));
-      }
-    } catch (e) {
-      console.error("Failed to sanitize current session", e);
-    }
-  }, []);
-
-  // Get initial page from path
-  const getPageFromPath = (path) => {
-    const cleanPath = path.split('?')[0].split('#')[0];
-    const p = cleanPath.replace(/^\/+|\/+$/g, '');
-    if (p === 'explore') return 'explore';
-    if (p === 'matches') return 'matches';
-    if (p === 'create') return 'create';
-    if (p === 'exchanges' || p === 'my-exchanges') return 'exchanges';
-    if (p === 'profile') return 'profile';
-    if (p === 'login') return 'login';
-    if (p === 'details') return 'details';
-    return 'landing';
-  };
-
-  const getPathFromPage = (page) => {
-    if (page === 'landing') return '/';
-    if (page === 'exchanges') return '/my-exchanges';
-    return '/' + page;
-  };
-
-  const [currentPage, setCurrentPage] = useState(() => {
-    const initialPage = getPageFromPath(window.location.pathname);
-    const savedUser = localStorage.getItem('rexchange_current_session');
-    const isLoggedIn = !!savedUser;
-    
-    // Protect routes
-    const protectedPages = ['explore', 'matches', 'create', 'exchanges', 'profile', 'details'];
-    if (protectedPages.includes(initialPage) && !isLoggedIn) {
-      return 'login';
-    }
-    return initialPage;
-  });
-
-  const [listings, setListings] = useState(() => {
-    try {
-      const saved = localStorage.getItem('rexchange_listings');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error("Failed to load listings", e);
-    }
-    return INITIAL_LISTINGS;
-  });
-
-  const [requests, setRequests] = useState(() => {
-    try {
-      const saved = localStorage.getItem('rexchange_requests');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error("Failed to load requests", e);
-    }
-    return INITIAL_REQUESTS;
-  });
-
-  const [selectedListingId, setSelectedListingId] = useState(null);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-
-  // Sync state to local storage
-  useEffect(() => {
-    localStorage.setItem('rexchange_listings', JSON.stringify(listings));
-  }, [listings]);
-
-  useEffect(() => {
-    localStorage.setItem('rexchange_requests', JSON.stringify(requests));
-  }, [requests]);
-
-  // Load shared listings from Supabase if connected
-  useEffect(() => {
-    if (!isSupabaseConfigured() || !supabase) return;
-
-    const loadCloudListings = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('listings')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!error && data && data.length > 0) {
-          const mapped = data.map(item => ({
-            id: item.id,
-            ownerId: item.user_id,
-            studentName: item.user_name,
-            studentAvatar: item.user_avatar,
-            studentEmail: item.user_email || 'student@campus.edu',
-            title: item.title,
-            category: item.category,
-            type: item.type || 'item',
-            description: item.description,
-            condition: item.condition,
-            tags: item.tags || [],
-            image: item.image_url,
-            createdAt: item.created_at
-          }));
-          setListings(mapped);
-        }
-      } catch (err) {
-        console.warn('Cloud listings fetch note:', err);
-      }
-    };
-
-    loadCloudListings();
-  }, []);
-
-  const navigate = (pageId) => {
-    const isLoggedIn = !!currentUser;
-    const protectedPages = ['explore', 'matches', 'create', 'exchanges', 'profile', 'details'];
-    
-    let targetPage = pageId;
-    if (protectedPages.includes(pageId) && !isLoggedIn) {
-      targetPage = 'login';
-    }
-    
-    setCurrentPage(targetPage);
-    const path = getPathFromPage(targetPage);
-    if (window.location.pathname !== path) {
-      window.history.pushState(null, '', path);
-    }
-  };
+  }, [loadCloudListings, loadCloudRequests]);
 
   // Listen to browser forward/back buttons
   useEffect(() => {
     const handlePopState = () => {
       const page = getPageFromPath(window.location.pathname);
-      const isLoggedIn = !!currentUser;
-      const protectedPages = ['explore', 'matches', 'create', 'exchanges', 'profile', 'details'];
-
-      if (protectedPages.includes(page) && !isLoggedIn) {
-        setCurrentPage('login');
-      } else {
-        setCurrentPage(page);
-      }
+      setCurrentPage(PROTECTED_PAGES.includes(page) && !currentUser ? 'login' : page);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [currentUser]);
 
-  // Router dispatcher
   const handleSelectListing = (listingId) => {
     setSelectedListingId(listingId);
     navigate('details');
   };
 
   const handleAddListing = async (newListingData) => {
-    const freshListing = {
-      ...newListingData,
-      id: 'list_' + Date.now(),
-      ownerId: currentUser?.id,
-      studentName: currentUser?.name || 'Student',
-      studentEmail: currentUser?.email || 'student@campus.edu',
-      studentAvatar: currentUser?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(currentUser?.name || 'Student')}&backgroundColor=D97757`,
-      createdAt: new Date().toISOString()
-    };
+    if (!isSupabaseConfigured() || !supabase || !currentUser?.id) {
+      showToast('Please sign in with Supabase connected to publish listings.', 'error');
+      return false;
+    }
 
-    // Save to Supabase Cloud Database if configured
-    if (isSupabaseConfigured() && supabase && currentUser?.id) {
-      try {
-        const { data, error } = await supabase.from('listings').insert([
+    try {
+      const { data, error } = await supabase
+        .from('listings')
+        .insert([
           {
             user_id: currentUser.id,
             user_name: currentUser.name,
             user_avatar: currentUser.avatar,
             title: newListingData.title,
             category: newListingData.category,
-            type: newListingData.type || 'item',
+            offer: newListingData.offer,
+            looking_for: newListingData.lookingFor || (newListingData.exchangeType === 'Give Away' ? 'Nothing (Free)' : ''),
+            exchange_type: newListingData.exchangeType || 'Exchange',
+            type: newListingData.exchangeType === 'Skill Swap' ? 'skill' : 'item',
             description: newListingData.description || '',
             condition: newListingData.condition || 'Good',
             tags: newListingData.tags || [],
-            image_url: newListingData.image || null
+            image_url: newListingData.image || null,
+            department: currentUser.department || '',
+            location: newListingData.location || ''
           }
-        ]).select().single();
+        ])
+        .select()
+        .single();
 
-        if (data && data.id) {
-          freshListing.id = data.id;
-        }
-      } catch (err) {
-        console.warn('Listing cloud sync note:', err);
+      if (error) {
+        showToast(`Failed to publish listing: ${error.message}`, 'error');
+        return false;
       }
+
+      setListings((prev) => [mapCloudListing(data), ...prev]);
+      showToast('Listing published successfully!', 'success');
+      return true;
+    } catch (err) {
+      showToast(`Unable to publish listing: ${err.message}`, 'error');
+      return false;
+    }
+  };
+
+  const handleDeleteListing = async (listingId) => {
+    if (!isSupabaseConfigured() || !supabase || !currentUser?.id) {
+      showToast('Supabase authentication is required to delete listings.', 'error');
+      return;
     }
 
-    setListings(prev => [freshListing, ...prev]);
-    showToast('Listing published successfully!', 'success');
+    const { error } = await supabase
+      .from('listings')
+      .delete()
+      .eq('id', listingId)
+      .eq('user_id', currentUser.id);
+
+    if (error) {
+      showToast(`Failed to delete listing: ${error.message}`, 'error');
+      return;
+    }
+
+    setListings((prev) => prev.filter((l) => l.id !== listingId));
+    showToast('Listing deleted successfully!', 'success');
   };
 
-  const handleRequestExchange = (newRequestData) => {
-    setRequests(prev => [newRequestData, ...prev]);
-    showToast('Exchange request sent!', 'success');
+  const handleRequestExchange = async (newRequestData) => {
+    if (!isSupabaseConfigured() || !supabase || !currentUser?.id) {
+      showToast('Please sign in with Supabase connected to send exchange requests.', 'error');
+      return false;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('exchange_requests')
+        .insert([
+          {
+            listing_id: newRequestData.listingId,
+            user_listing_id: newRequestData.userListingId && newRequestData.userListingId !== 'profile_sim'
+              ? newRequestData.userListingId
+              : null,
+            sender_id: currentUser.id,
+            receiver_id: newRequestData.receiverId,
+            sender_name: currentUser.name,
+            sender_avatar: currentUser.avatar,
+            receiver_name: newRequestData.receiverName || newRequestData.fromUser || 'Campus Peer',
+            receiver_avatar: newRequestData.receiverAvatar || newRequestData.fromUserAvatar || null,
+            listing_title: newRequestData.listingTitle,
+            listing_offer: newRequestData.listingOffer || '',
+            offered_item: newRequestData.userOffer || newRequestData.offeredItem || '',
+            message: newRequestData.message || '',
+            meetup_location: newRequestData.meetupLocation || '',
+            match_percentage: newRequestData.matchPercentage ?? 0,
+            match_reason: newRequestData.matchReason || '',
+            status: 'Pending'
+          }
+        ])
+        .select()
+        .single();
+
+      if (error) {
+        showToast(`Failed to send exchange request: ${error.message}`, 'error');
+        return false;
+      }
+
+      setRequests((prev) => [mapCloudRequest(data), ...prev]);
+      showToast('Exchange request sent!', 'success');
+      return true;
+    } catch (err) {
+      showToast(`Unable to send exchange request: ${err.message}`, 'error');
+      return false;
+    }
   };
 
-  const handleUpdateRequest = (requestId, newStatus) => {
-    setRequests(prev => 
-      prev.map(req => 
-        req.id === requestId ? { ...req, status: newStatus } : req
-      )
+  const handleUpdateRequest = async (requestId, newStatus) => {
+    if (!isSupabaseConfigured() || !supabase || !currentUser?.id) {
+      showToast('Supabase authentication is required to update requests.', 'error');
+      return;
+    }
+
+    const { error } = await supabase
+      .from('exchange_requests')
+      .update({ status: newStatus })
+      .eq('id', requestId);
+
+    if (error) {
+      showToast(`Failed to update exchange: ${error.message}`, 'error');
+      return;
+    }
+
+    setRequests((prev) =>
+      prev.map((req) => (req.id === requestId ? { ...req, status: newStatus } : req))
     );
+
     if (newStatus === 'Accepted') {
       showToast('Exchange request accepted!', 'success');
     } else if (newStatus === 'Declined') {
@@ -340,10 +389,13 @@ export default function App() {
     }
   };
 
-  const handleLogin = (user) => {
+  const handleLogin = async (user) => {
     setCurrentUser(user);
+    setIsRecoveryMode(false);
+    await Promise.all([loadCloudListings(), loadCloudRequests(user.id)]);
     showToast(`Logged in as ${user.name}`, 'success');
-    navigate('explore');
+    setCurrentPage('explore');
+    window.history.pushState(null, '', '/explore');
   };
 
   const handleLogout = async () => {
@@ -351,75 +403,64 @@ export default function App() {
       try {
         await supabase.auth.signOut();
       } catch (err) {
-        console.warn('Supabase signOut note:', err);
+        console.warn('Supabase signOut error:', err.message);
       }
     }
-    localStorage.removeItem('rexchange_current_session');
     setCurrentUser(null);
+    setRequests([]);
     setSelectedListingId(null);
     setSelectedCategory(null);
     showToast('Logged out successfully.', 'info');
-    navigate('landing');
+    setCurrentPage('landing');
+    window.history.pushState(null, '', '/');
   };
 
-  const handleDeleteListing = (listingId) => {
-    setListings(prev => prev.filter(l => l.id !== listingId));
-    showToast('Listing deleted successfully!', 'success');
-  };
+  const handleUpdateUser = async (updatedUser) => {
+    if (!isSupabaseConfigured() || !supabase || !currentUser?.id) {
+      showToast('Supabase authentication is required to update profile.', 'error');
+      return false;
+    }
 
-  const handleUpdateUser = (updatedUser) => {
-    setCurrentUser(updatedUser);
-    localStorage.setItem('rexchange_current_session', JSON.stringify(updatedUser));
-    
-    // Also sync the update in the global user registry
-    const usersList = JSON.parse(localStorage.getItem('rexchange_users') || '[]');
-    const updatedUsersList = usersList.map(u => u.id === updatedUser.id ? updatedUser : u);
-    localStorage.setItem('rexchange_users', JSON.stringify(updatedUsersList));
-
-    // Update listings owned by this user
-    setListings(prev => 
-      prev.map(l => l.ownerId === updatedUser.id ? {
-        ...l,
-        studentName: updatedUser.name,
-        studentAvatar: updatedUser.avatar,
-        studentEmail: updatedUser.email
-      } : l)
-    );
-
-    // Update requests involving this user
-    setRequests(prev =>
-      prev.map(r => {
-        let updatedReq = { ...r };
-        if (r.senderId === updatedUser.id) {
-          updatedReq.senderName = updatedUser.name;
-          updatedReq.senderAvatar = updatedUser.avatar;
-        }
-        if (r.receiverId === updatedUser.id) {
-          updatedReq.receiverName = updatedUser.name;
-          updatedReq.receiverAvatar = updatedUser.avatar;
-        }
-        return updatedReq;
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        full_name: updatedUser.name,
+        offers: updatedUser.offers || '',
+        looking_for: updatedUser.lookingFor || '',
+        department: updatedUser.department || '',
+        year: updatedUser.year || ''
       })
+      .eq('id', currentUser.id);
+
+    if (error) {
+      showToast(`Failed to save profile: ${error.message}`, 'error');
+      return false;
+    }
+
+    setCurrentUser(updatedUser);
+    setListings((prev) =>
+      prev.map((l) => (l.ownerId === updatedUser.id ? { ...l, studentName: updatedUser.name, studentAvatar: updatedUser.avatar } : l))
     );
+    return true;
   };
 
   const renderActivePage = () => {
     switch (currentPage) {
       case 'landing':
         return (
-          <LandingPage 
-            setCurrentPage={navigate} 
-            setSelectedCategory={setSelectedCategory} 
+          <LandingPage
+            setCurrentPage={navigate}
+            setSelectedCategory={setSelectedCategory}
             currentUser={currentUser}
           />
         );
       case 'explore':
         return (
-          <ExplorePage 
-            listings={listings} 
+          <ExplorePage
+            listings={listings}
             requests={requests}
             currentUser={currentUser}
-            onSelectListing={handleSelectListing} 
+            onSelectListing={handleSelectListing}
             initialCategory={selectedCategory}
             clearInitialCategory={() => setSelectedCategory(null)}
             setCurrentPage={navigate}
@@ -427,8 +468,8 @@ export default function App() {
         );
       case 'matches':
         return (
-          <MatchesPage 
-            listings={listings} 
+          <MatchesPage
+            listings={listings}
             currentUser={currentUser}
             requests={requests}
             onRequestExchange={handleRequestExchange}
@@ -438,38 +479,41 @@ export default function App() {
         );
       case 'create':
         return (
-          <CreateListingPage 
-            onAddListing={handleAddListing} 
-            setCurrentPage={navigate} 
+          <CreateListingPage
+            onAddListing={handleAddListing}
+            setCurrentPage={navigate}
           />
         );
-      case 'exchanges':
-        const userExchanges = requests.filter(r => 
-          r.senderId === currentUser?.id || 
-          r.receiverId === currentUser?.id || 
-          r.requesterId === currentUser?.id || 
-          r.ownerId === currentUser?.id
+      case 'exchanges': {
+        const userExchanges = requests.filter(
+          (r) => r.senderId === currentUser?.id || r.receiverId === currentUser?.id
         );
         return (
-          <MyExchangesPage 
-            requests={userExchanges} 
+          <MyExchangesPage
+            requests={userExchanges}
             onUpdateRequest={handleUpdateRequest}
             setCurrentPage={navigate}
             currentUser={currentUser}
           />
         );
+      }
       case 'login':
         return (
-          <LoginPage 
-            onLogin={handleLogin} 
+          <LoginPage
+            onLogin={handleLogin}
+            isRecoveryMode={isRecoveryMode}
+            onRecoveryComplete={() => {
+              setIsRecoveryMode(false);
+              navigate(currentUser ? 'explore' : 'login');
+            }}
           />
         );
       case 'profile':
         return (
-          <ProfilePage 
-            currentUser={currentUser} 
-            onUpdateUser={handleUpdateUser} 
-            listings={listings} 
+          <ProfilePage
+            currentUser={currentUser}
+            onUpdateUser={handleUpdateUser}
+            listings={listings}
             onDeleteListing={handleDeleteListing}
             requests={requests}
             setCurrentPage={navigate}
@@ -477,14 +521,14 @@ export default function App() {
             showToast={showToast}
           />
         );
-      case 'details':
-        const selectedListing = listings.find(l => l.id === selectedListingId);
+      case 'details': {
+        const selectedListing = listings.find((l) => l.id === selectedListingId);
         return (
-          <ListingDetailsPage 
-            listing={selectedListing} 
-            allListings={listings} 
-            onSelectListing={handleSelectListing} 
-            onBack={() => navigate('explore')} 
+          <ListingDetailsPage
+            listing={selectedListing}
+            allListings={listings}
+            onSelectListing={handleSelectListing}
+            onBack={() => navigate('explore')}
             onRequestExchange={handleRequestExchange}
             existingRequests={requests}
             onRequestExchangeRedirect={() => navigate('exchanges')}
@@ -492,13 +536,13 @@ export default function App() {
             onDeleteListing={handleDeleteListing}
           />
         );
+      }
       default:
         return (
-          <LandingPage 
-            setCurrentPage={navigate} 
-            setSelectedCategory={setSelectedCategory} 
+          <LandingPage
+            setCurrentPage={navigate}
+            setSelectedCategory={setSelectedCategory}
             currentUser={currentUser}
-            onLogin={handleLogin}
           />
         );
     }
@@ -506,33 +550,30 @@ export default function App() {
 
   return (
     <div className="flex flex-col min-h-screen bg-transparent text-charcoal selection:bg-terracotta/20">
-      {/* Header and Nav */}
-      <Navbar 
-        currentPage={currentPage} 
-        setCurrentPage={navigate} 
-        currentUser={currentUser} 
+      <Navbar
+        currentPage={currentPage}
+        setCurrentPage={navigate}
+        currentUser={currentUser}
         onLogout={handleLogout}
       />
 
-      {/* Main Container */}
       <main className="flex-grow">
         {renderActivePage()}
       </main>
 
-      {/* Professional Footer */}
-      <Footer 
-        setCurrentPage={navigate} 
-        setSelectedCategory={setSelectedCategory} 
+      <Footer
+        setCurrentPage={navigate}
+        setSelectedCategory={setSelectedCategory}
       />
 
-      {/* Elegant Toast Notifications */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-55 flex items-center gap-2.5 px-4.5 py-3 bg-charcoal border border-charcoal/80 text-white rounded-xl shadow-premium animate-fade-in font-sans text-xs sm:text-sm font-semibold max-w-sm">
           <div className={`w-2 h-2 rounded-full ${toast.type === 'success' ? 'bg-forest-green' : toast.type === 'error' ? 'bg-rose-500' : 'bg-warm-amber'}`} />
           <span>{toast.message}</span>
-          <button 
+          <button
             onClick={() => setToast(null)}
             className="ml-3 hover:text-muted-gray text-white/50 cursor-pointer transition-colors"
+            aria-label="Close notification"
           >
             ✕
           </button>

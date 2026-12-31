@@ -1,12 +1,17 @@
 /**
- * Calculates a match score between two listings.
- * @param {Object} userListing - The active user's listing (usually the user's need or offer context)
+ * Calculates a deterministic compatibility score between two listings
+ * using token overlap on offers, needs, and category matching.
+ * @param {Object} userListing - The active user's listing context
  * @param {Object} peerListing - The listing being compared against
  * @returns {Object} { score: number, reason: string }
  */
 export function calculateMatchScore(userListing, peerListing) {
-  // If the listing belongs to the same user or student, no match
-  if (userListing.id === peerListing.id || userListing.ownerId === peerListing.ownerId) {
+  if (!userListing || !peerListing) {
+    return { score: 0, reason: "Incomplete listing data" };
+  }
+
+  // If the listing belongs to the same user, no match
+  if (userListing.id === peerListing.id || (userListing.ownerId && userListing.ownerId === peerListing.ownerId)) {
     return { score: 0, reason: "Same listing or user" };
   }
 
@@ -18,12 +23,13 @@ export function calculateMatchScore(userListing, peerListing) {
   const needPeer = (peerListing.lookingFor || '').toLowerCase().trim();
   const catPeer = (peerListing.category || '').toLowerCase().trim();
 
-  // Keyword tokenization & cleanup
+  const stopWords = new Set(['and', 'the', 'for', 'with', 'from', 'that', 'this', 'good', 'like', 'new', 'free', 'nothing', 'help', 'any']);
+
   const getTokens = (str) => {
     return str
-      .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "")
+      .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, '')
       .split(/\s+/)
-      .filter(w => w.length > 2)
+      .filter(w => w.length > 2 && !stopWords.has(w))
       .map(w => w.toLowerCase());
   };
 
@@ -32,14 +38,11 @@ export function calculateMatchScore(userListing, peerListing) {
   const tokensOfferPeer = getTokens(offerPeer);
   const tokensNeedPeer = getTokens(needPeer);
 
-  // Helper to compute intersection similarity
   const getSimilarity = (tokens1, tokens2) => {
     if (tokens1.length === 0 || tokens2.length === 0) return 0;
-    
-    // Check direct word containment (case insensitive)
+
     let matches = 0;
     tokens1.forEach(t1 => {
-      // Direct match or partial match
       if (tokens2.some(t2 => t2.includes(t1) || t1.includes(t2))) {
         matches++;
       }
@@ -48,66 +51,48 @@ export function calculateMatchScore(userListing, peerListing) {
     return matches / Math.max(tokens1.length, tokens2.length);
   };
 
-  // 1. Peer offers what User needs
   const peerSatisfiesUser = getSimilarity(tokensOfferPeer, tokensNeedUser);
-  
-  // 2. User offers what Peer needs
   const userSatisfiesPeer = getSimilarity(tokensOfferUser, tokensNeedPeer);
-
-  // 3. Category similarity
-  const categoryMatch = catUser === catPeer;
+  const categoryMatch = Boolean(catUser && catPeer && catUser === catPeer);
 
   let score = 0;
-  let reason = "";
+  let reason = '';
 
-  // Compute match score and explanation
   if (peerSatisfiesUser > 0.1 && userSatisfiesPeer > 0.1) {
-    // True double-ended exchange (Mutual Match)
-    score = Math.round(88 + Math.min(peerSatisfiesUser, userSatisfiesPeer) * 10);
-    score = Math.min(98, score); // cap at 98%
-    reason = `Excellent mutual match! ${peerListing.studentName} offers "${peerListing.offer}" which matches your need for "${userListing.lookingFor}", and they are looking for "${peerListing.lookingFor}" which matches your offer of "${userListing.offer}".`;
+    score = Math.min(98, Math.round(88 + Math.min(peerSatisfiesUser, userSatisfiesPeer) * 10));
+    reason = `Mutual match: ${peerListing.studentName} offers "${peerListing.offer}", which aligns with your need for "${userListing.lookingFor}", and is looking for "${peerListing.lookingFor}", matching your offer of "${userListing.offer}".`;
   } else if (peerSatisfiesUser > 0.1) {
-    // One-sided: Peer has what User needs, but Peer's need doesn't match User's offer
-    score = Math.round(70 + peerSatisfiesUser * 15);
-    if (categoryMatch) score += 3;
-    score = Math.min(85, score);
-    reason = `Strong match! ${peerListing.studentName} offers "${peerListing.offer}" which matches your need for "${userListing.lookingFor}". They are looking for "${peerListing.lookingFor}".`;
+    score = Math.min(85, Math.round(70 + peerSatisfiesUser * 15) + (categoryMatch ? 3 : 0));
+    reason = `Strong match: ${peerListing.studentName} offers "${peerListing.offer}", matching your need for "${userListing.lookingFor}". They are looking for "${peerListing.lookingFor}".`;
   } else if (userSatisfiesPeer > 0.1) {
-    // One-sided: User has what Peer needs, but User's need doesn't match Peer's offer
-    score = Math.round(65 + userSatisfiesPeer * 15);
-    if (categoryMatch) score += 3;
-    score = Math.min(78, score);
-    reason = `${peerListing.studentName} is looking for "${peerListing.lookingFor}" which matches your offer of "${userListing.offer}". They offer "${peerListing.offer}" in exchange.`;
+    score = Math.min(78, Math.round(65 + userSatisfiesPeer * 15) + (categoryMatch ? 3 : 0));
+    reason = `${peerListing.studentName} is looking for "${peerListing.lookingFor}", which aligns with your offer of "${userListing.offer}". They offer "${peerListing.offer}".`;
   } else if (categoryMatch) {
-    // Only Category matches
     score = 45;
-    reason = `Category match! Both of you are posting in the "${peerListing.category}" category, indicating a potential swap of interest.`;
+    reason = `Category match: Both listings are in "${peerListing.category}".`;
   } else {
-    // Default low match
-    score = Math.round(20 + Math.random() * 15);
-    reason = `Alternative community recommendation: Check out what ${peerListing.studentName} is offering!`;
+    score = 20;
+    reason = `General campus listing from ${peerListing.studentName}.`;
   }
 
   return { score, reason };
 }
 
 /**
- * Searches the list of all listings to find the top matches for a given listing.
+ * Returns the top 3 matching listings for a given listing.
  * @param {Object} currentListing - The listing to match against
  * @param {Array} allListings - List of all active listings
- * @returns {Array} List of matched listings with an added `match` object { score, reason }
+ * @returns {Array} Top matched listings with `{ score, reason }`
  */
 export function getTopMatches(currentListing, allListings) {
+  if (!currentListing || !Array.isArray(allListings)) return [];
   return allListings
     .filter(l => l.id !== currentListing.id && l.ownerId !== currentListing.ownerId)
-    .map(l => {
-      const matchResult = calculateMatchScore(currentListing, l);
-      return {
-        ...l,
-        match: matchResult
-      };
-    })
+    .map(l => ({
+      ...l,
+      match: calculateMatchScore(currentListing, l)
+    }))
     .filter(l => l.match.score > 0)
     .sort((a, b) => b.match.score - a.match.score)
-    .slice(0, 3); // top 3 recommendations
+    .slice(0, 3);
 }

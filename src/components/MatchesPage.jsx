@@ -37,46 +37,43 @@ export default function MatchesPage({ listings, currentUser, requests, onRequest
     setProposalModalOpen(true);
   };
 
-  const handleSendProposalSubmit = (e) => {
+  const handleSendProposalSubmit = async (e) => {
     e.preventDefault();
     if (proposalSentStatus !== 'idle') return;
 
     setProposalSentStatus('sending');
 
-    // Simulate sending proposal delay
-    setTimeout(() => {
+    const ok = await onRequestExchange({
+      senderId: currentUser?.id,
+      senderName: currentUser?.name || 'Student',
+      senderAvatar: currentUser?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(currentUser?.name || 'Student')}&backgroundColor=D97757`,
+      receiverId: selectedMatch.peerListing.ownerId,
+      receiverName: selectedMatch.peerListing.studentName,
+      receiverAvatar: selectedMatch.peerListing.studentAvatar,
+      listingId: selectedMatch.peerListing.id,
+      userListingId: selectedMatch.userListing.id,
+      fromUser: selectedMatch.peerListing.studentName,
+      fromUserAvatar: selectedMatch.peerListing.studentAvatar,
+      listingTitle: selectedMatch.peerListing.title,
+      listingOffer: selectedMatch.peerListing.offer,
+      userOffer: selectedMatch.userListing.offer,
+      matchPercentage: selectedMatch.score,
+      matchReason: selectedMatch.reason,
+      status: 'Pending',
+      message: customMessage.trim(),
+      createdAt: new Date().toISOString()
+    });
+
+    if (ok !== false) {
       setProposalSentStatus('success');
-
-      // Add new request to exchange history
-      onRequestExchange({
-        id: 'r_match_' + Date.now(),
-        senderId: currentUser?.id,
-        senderName: currentUser?.name || 'Student',
-        senderAvatar: currentUser?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${currentUser?.name || 'Student'}&backgroundColor=D97757`,
-        receiverId: selectedMatch.peerListing.ownerId,
-        receiverName: selectedMatch.peerListing.studentName,
-        receiverAvatar: selectedMatch.peerListing.studentAvatar,
-        listingId: selectedMatch.peerListing.id,
-        userListingId: selectedMatch.userListing.id,
-        fromUser: selectedMatch.peerListing.studentName,
-        fromUserAvatar: selectedMatch.peerListing.studentAvatar,
-        listingTitle: selectedMatch.peerListing.title,
-        listingOffer: selectedMatch.peerListing.offer,
-        userOffer: selectedMatch.userListing.offer,
-        matchPercentage: selectedMatch.score,
-        matchReason: selectedMatch.reason,
-        status: 'Pending',
-        message: customMessage.trim(),
-        createdAt: new Date().toISOString()
-      });
-
-      // Clear state and close modal after 1.5s
       setTimeout(() => {
         setProposalModalOpen(false);
         setSelectedMatch(null);
         setProposalSentStatus('idle');
-      }, 1500);
-    }, 1200);
+      }, 1200);
+    } else {
+      setProposalSentStatus('idle');
+    }
   };
 
   return (
