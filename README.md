@@ -1,9 +1,10 @@
 ﻿# RExchange
 
-Campus resource exchange platform connecting students to share books, notes, electronics, skills, and opportunities using reciprocal matching.
+**Live Website:** [https://control-panel-xi-mocha.vercel.app](https://control-panel-xi-mocha.vercel.app)
 
-- **Live Website:** https://control-panel-xi-mocha.vercel.app
-- **GitHub Repository:** https://github.com/Siddarthdagoat/RE-Exchange
+**GitHub Repository:** [https://github.com/Siddarthdagoat/RE-Exchange](https://github.com/Siddarthdagoat/RE-Exchange)
+
+Campus resource exchange platform connecting students to share books, notes, electronics, skills, and opportunities using reciprocal matching.
 
 ## Core Loop
 

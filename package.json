@@ -2,6 +2,7 @@
   "name": "control-panel",
   "private": true,
   "version": "0.0.0",
+  "homepage": "https://control-panel-xi-mocha.vercel.app",
   "type": "module",
   "scripts": {
     "dev": "vite",
