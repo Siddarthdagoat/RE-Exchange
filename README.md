@@ -1,6 +1,5 @@
 ﻿# RExchange
-
-**Live Website:** [https://control-panel-xi-mocha.vercel.app](https://control-panel-xi-mocha.vercel.app)
+Live Website: https://control-panel-xi-mocha.vercel.app
 
 **GitHub Repository:** [https://github.com/Siddarthdagoat/RE-Exchange](https://github.com/Siddarthdagoat/RE-Exchange)
 
